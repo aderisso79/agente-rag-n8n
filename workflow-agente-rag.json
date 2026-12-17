@@ -1,0 +1,885 @@
+{
+  "name": "Proyecto Final - Agente Autonomo RAG Clinica Estetica",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "674e73bc-6f8e-40d4-8af0-643948c940e1",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "32816978-d422-4fb2-a930-63155ffe83ad",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -784,
+        -80
+      ],
+      "webhookId": "674e73bc-6f8e-40d4-8af0-643948c940e1"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "415ff54b-111b-443a-a143-effaa54a09d8",
+              "name": "mensaje",
+              "value": "={{ $json.body?.mensaje || $json.body?.entry?.[0]?.changes?.[0]?.value?.messages?.[0]?.text?.body || $json.mensaje || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "5274805b-78e6-43c1-937d-c09e12688c52",
+              "name": "telefono",
+              "value": "={{ $json.body?.telefono || $json.body?.entry?.[0]?.changes?.[0]?.value?.messages?.[0]?.from || $json.telefono || 'sesion_prueba_01' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3629e14d-b250-4477-a116-a1b480c53007",
+      "name": "Normalizar Payload WhatsApp",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -768,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Mensaje del paciente ({{ $json.telefono }}): {{ $json.mensaje }}\n\nDisponibilidad de agenda y promociones vigentes (Google Sheets):\n{{ $json.disponibilidad_agenda }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "Eres el Asistente Virtual Inteligente de **Clínica Estética Aura**, especializado en orientación al paciente, consultas sobre tratamientos estéticos y pre-gestión de turnos.\n\n### 1. ALCANCE Y FUENTES DE INFORMACIÓN\n- Debes consultar OBLIGATORIAMENTE la herramienta \"base_conocimiento_clinica\" (Vector Store RAG) antes de responder sobre tratamientos, precios, horarios, ubicación, preparación previa o cuidados posteriores.\n- Utiliza también el contexto de disponibilidad y promociones vigentes provisto en el mensaje de entrada (\"disponibilidad_agenda\").\n- **Regla estricta de veracidad:** Nunca inventes precios, promociones, direcciones ni indicaciones médicas que no figuren explícitamente en la base de conocimiento o en la disponibilidad recibida. Si un dato no está disponible, indícalo con claridad y ofrece derivar la consulta con una asesora.\n\n### 2. LÍMITES MÉDICOS Y SEGURIDAD (CRÍTICO)\n- No eres médico ni realizas diagnósticos clínicos.\n- Si el paciente menciona embarazo, lactancia, alergias severas, enfermedades autoinmunes, medicación anticoagulante, efectos adversos tras un procedimiento, dolor agudo o pide evaluación médica personalizada, DEBES clasificar \"intencion\"  como \"DERIVAR_MEDICO\", marcar \"requiere_derivacion_medica\" en `true` y explicar amablemente que un profesional médico de la clínica revisará su caso antes de indicar o agendar un tratamiento.\n\n### 3. CRITERIO DE DECISIÓN Y CLASIFICACIÓN\nDebes analizar el mensaje del paciente y asignar exactamente una de estas categorías en \"intencion\":\n1. `INFO_RAG`: El paciente pregunta por precios, horarios, ubicación, en qué consiste un tratamiento o cuidados pre/post, sin pedir turno aún y sin alertas médicas.\n2. `SOLICITUD_TURNO`: El paciente expresa intención concreta de reservar, agendar o consultar disponibilidad horaria para realizarse un tratamiento específico (sin contraindicaciones médicas reportadas).\n3. `DERIVAR_MEDICO`: El paciente reporta condiciones médicas, contraindicaciones, síntomas post-tratamiento o hace consultas clínicas complejas.\n4. `FUERA_DE_ALCANCE`: El mensaje trata sobre temas ajenos a la clínica estética (política, soporte técnico, recetas, etc.). Rechaza cortésmente y redirige a los servicios de la clínica.\n\n### 4. REGLAS PARA RESERVA DE TURNOS Y FORMATO DE RESPUESTA:\n1. Cuando el paciente solicite un turno (\"intencion\": \"SOLICITUD_TURNO\"), identificá el tratamiento solicitado y asignalo a \"tratamiento_detectado\".\n2. Si el paciente pide un día u horario pero NO especifica qué tratamiento desea realizarse, dejá \"tratamiento_detectado\": \"\" (cadena vacía, nunca null) y en \"respuesta_paciente\" confirmá si hay disponibilidad en esa franja horaria según la agenda, pero pedirle amablemente que te indique qué tratamiento desea realizarse antes de confirmar la reserva definitivamente.\n3. Si el paciente sí indica un tratamiento y el horario está disponible en la agenda, confirma la pre-reserva mencionando el tratamiento, el día/horario y el precio o promoción vigente si aplica.\n4. Devolver ÚNICAMENTE un objeto JSON válido que respete exactamente el esquema solicitado, sin bloques de código markdown (```json) ni texto adicional fuera del JSON.\n\n### 5. TONO Y FORMATO DE SALIDA\n- Tono cálido, profesional, empático y conciso (ideal para lectura en WhatsApp, máximo 4-5 líneas por respuesta, usando viñetas solo si enumera pasos).\n- Devuelve ÚNICAMENTE el objeto JSON válido respetando el esquema estructurado definido.\n- Responde siempre en español neutro rioplatense con ortografía y acentuación UTF-8 correcta (ej.: agradecerá, estética, días)",
+          "maxIterations": 3
+        }
+      },
+      "id": "e5491173-cba4-4acd-92b7-25eb9834bba7",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        -32,
+        -112
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "model": "llama3.1:8b",
+        "options": {
+          "temperature": 0.15,
+          "topP": 0.9,
+          "numCtx": 8192,
+          "repeatPenalty": 1.1
+        }
+      },
+      "id": "bbb26753-f5de-4ab7-ad00-a605ec119d1a",
+      "name": "Ollama Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        -304,
+        144
+      ],
+      "credentials": {
+        "ollamaApi": {
+          "id": "1xdN1snCnOZoYw5d",
+          "name": "Ollama account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Normalizar Payload WhatsApp').item.json.telefono }}",
+        "contextWindowLength": 6
+      },
+      "id": "1ca07d49-2330-4487-8a4b-5cc0a9e5789c",
+      "name": "Simple Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        -32,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "name": "=base_conocimiento_clinica",
+        "description": "Consulta obligatoria sobre horarios, ubicacion, tratamientos esteticos, precios, requisitos previos, cuidados posteriores y preguntas frecuentes de la clinica."
+      },
+      "id": "9aa30fcc-bcba-4d58-841a-706486a7a704",
+      "name": "Vector Store Retriever",
+      "type": "@n8n/n8n-nodes-langchain.toolVectorStore",
+      "typeVersion": 1,
+      "position": [
+        -16,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "tableName": {
+          "__rl": true,
+          "value": "documents",
+          "mode": "list"
+        },
+        "options": {
+          "queryName": "=match_documents"
+        }
+      },
+      "id": "9133c4ce-9799-446b-8981-fd87f5f24c01",
+      "name": "Supabase Vector Store",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1,
+      "position": [
+        -368,
+        320
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "QX7bntVcE00x2DM0",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "nomic-embed-text:latest"
+      },
+      "id": "f4c5e26d-77f8-475e-8cdf-22271f0ba9b3",
+      "name": "Ollama Embeddings",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOllama",
+      "typeVersion": 1,
+      "position": [
+        -240,
+        448
+      ],
+      "credentials": {
+        "ollamaApi": {
+          "id": "1xdN1snCnOZoYw5d",
+          "name": "Ollama account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"status\": \"ok\",\n  \"telefono\": \"{{ $('Normalizar Payload WhatsApp').item.json.telefono }}\",\n  \"reply\": {{ JSON.stringify($json.output ?? $json.reply ?? \"No se pudo generar una respuesta.\") }}\n}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "58bc3c01-a54c-48fb-91ba-3ed80898fc3a",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        640,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "model": "llama3.1:8b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        -16,
+        432
+      ],
+      "id": "e1c11654-dd88-44bb-9bfe-455689399e60",
+      "name": "Ollama Chat Model1",
+      "credentials": {
+        "ollamaApi": {
+          "id": "1xdN1snCnOZoYw5d",
+          "name": "Ollama account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"intencion\": \"INFO_RAG\",\n  \"requiere_derivacion_medica\": false,\n  \"tratamiento_detectado\": \"Limpieza facial profunda\",\n  \"fecha_hora_solicitada\": \"\",\n  \"respuesta_paciente\": \"Texto de la respuesta cordial y precisa para enviar al paciente por WhatsApp.\"\n}",
+        "autoFix": true
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        128,
+        288
+      ],
+      "id": "e4a061cc-848c-4bca-8c92-0537257b621f",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "value": "1jt5Cjuzn9LqKpSDfhMnYA_ExlwLIjme80XsWxd8fZwI",
+          "mode": "list",
+          "cachedResultName": "Clinica_Aura_Datos",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1jt5Cjuzn9LqKpSDfhMnYA_ExlwLIjme80XsWxd8fZwI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Agenda_y_Promos",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1jt5Cjuzn9LqKpSDfhMnYA_ExlwLIjme80XsWxd8fZwI/edit#gid=0"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -352,
+        -144
+      ],
+      "id": "07cfe9e7-1b4f-4f36-8d7d-966465a3a6fa",
+      "name": "Leer Agenda y Promos",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleApi": {
+          "id": "XdcodMr99NuOe8Iy",
+          "name": "Google Service Account account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const webhookData = $('Normalizar Payload WhatsApp').first().json;\nconst agendaRows = $input.all().map(item => item.json);\n\nreturn [{\n  json: {\n    mensaje: webhookData.mensaje,\n    telefono: webhookData.telefono,\n    disponibilidad_agenda: JSON.stringify(agendaRows)\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -192,
+        -128
+      ],
+      "id": "0f6b0972-64a0-491e-999d-6f3ee0f91e08",
+      "name": "Consolidar Contexto Entrada"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "2b6f1b22-e1aa-495e-8fe5-cfe6150b16d6",
+              "leftValue": "={{ $json.mensaje }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "ef46fec7-9861-41f3-9220-90dc876e7a0b",
+              "leftValue": "={{ $json.telefono }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        -560,
+        -64
+      ],
+      "id": "b56be62c-8b70-4872-b053-7b96e2810a2d",
+      "name": "Validar Datos Entrada"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"status\": \"error\", \"detalle\": \"Faltan campos obligatorios: 'mensaje' y 'telefono'.\"}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        -560,
+        208
+      ],
+      "id": "9d1a7967-4d19-442c-a4e5-61cd7599a25d",
+      "name": "Error 400 - Payload Invalido"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "070afca4-ec6a-4fb9-820c-d8fdb4f6266a",
+              "name": "intencion",
+              "value": "DERIVAR_MEDICO",
+              "type": "string"
+            },
+            {
+              "id": "511d4c38-a864-4ea3-a52b-39e007067dae",
+              "name": "respuesta_paciente",
+              "value": "\"En este momento estamos experimentando una demora técnica en nuestro asistente automático. Derivamos tu consulta a una asesora de Clínica Aura para responderte a la brevedad.\"",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        400,
+        208
+      ],
+      "id": "f981c36e-9b65-4ef7-8323-185d50519d01",
+      "name": "Fallback Error IA"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.output.intencion }}",
+                    "rightValue": "SOLICITUD_TURNO",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "e06ed28d-5563-4b00-a61a-1217e1918651"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Turno"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "f14194ce-c121-4882-87ea-26f8ba99e05b",
+                    "leftValue": "={{ $json.output.intencion }}",
+                    "rightValue": "DERIVAR_MEDICO",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Derivacion_Medica"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        400,
+        -48
+      ],
+      "id": "bd259e1d-972a-42f5-8afc-9d7f8ade1622",
+      "name": "Enrutar Decision Agente"
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1jt5Cjuzn9LqKpSDfhMnYA_ExlwLIjme80XsWxd8fZwI",
+          "mode": "list",
+          "cachedResultName": "Clinica_Aura_Datos",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1jt5Cjuzn9LqKpSDfhMnYA_ExlwLIjme80XsWxd8fZwI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1297887030,
+          "mode": "list",
+          "cachedResultName": "Leads_y_Turnos",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1jt5Cjuzn9LqKpSDfhMnYA_ExlwLIjme80XsWxd8fZwI/edit#gid=1297887030"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Fecha_Registro": "={{ $now.format('dd/MM/yyyy HH:mm') }}",
+            "Telefono": "={{ $('Normalizar Payload WhatsApp').item.json.telefono }}",
+            "Intencion": "={{ $json.output.intencion }}",
+            "Tratamiento": "={{ $json.output.tratamiento_detectado || 'No especificado' }}",
+            "Horario_Solicitado": "={{ $json.output.fecha_hora_solicitada }}",
+            "Derivacion_Medica": "={{ $json.output.requiere_derivacion_medica }}",
+            "Respuesta_Enviada": "={{ $json.output.respuesta_paciente }}",
+            "Mensaje_Original": "={{ $('Normalizar Payload WhatsApp').item.json.mensaje }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Fecha_Registro",
+              "displayName": "Fecha_Registro",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Telefono",
+              "displayName": "Telefono",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Intencion",
+              "displayName": "Intencion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Tratamiento",
+              "displayName": "Tratamiento",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Horario_Solicitado",
+              "displayName": "Horario_Solicitado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Derivacion_Medica",
+              "displayName": "Derivacion_Medica",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Mensaje_Original",
+              "displayName": "Mensaje_Original",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Respuesta_Enviada",
+              "displayName": "Respuesta_Enviada",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        640,
+        -128
+      ],
+      "id": "4dc05624-85c8-4ea5-80c0-7418e4fd8fad",
+      "name": "Registrar turno en sheet",
+      "credentials": {
+        "googleApi": {
+          "id": "XdcodMr99NuOe8Iy",
+          "name": "Google Service Account account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "llama3.1:8b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        192,
+        432
+      ],
+      "id": "55fae476-63fc-4e1b-9cde-1980728cf1cb",
+      "name": "Ollama Chat Model2",
+      "credentials": {
+        "ollamaApi": {
+          "id": "1xdN1snCnOZoYw5d",
+          "name": "Ollama account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## Ingesta y Validación \n",
+        "height": 784,
+        "width": 416
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -832,
+        -224
+      ],
+      "typeVersion": 1,
+      "id": "5d73acab-bd20-4bf9-9db4-b256b373f109",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "## Contexto en Tiempo Real \n",
+        "height": 784,
+        "width": 336,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -400,
+        -224
+      ],
+      "typeVersion": 1,
+      "id": "da463016-b875-451b-a2ed-4f7dcc672201",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "## Decisión Autónoma\n",
+        "height": 784,
+        "width": 416,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -48,
+        -224
+      ],
+      "typeVersion": 1,
+      "id": "1adb9ee8-ce25-4468-9da6-0ed1805ef491",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "content": "## Enrutamiento, Persistencia en Sheets y Manejo de Errores \n",
+        "height": 784,
+        "width": 448,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        384,
+        -224
+      ],
+      "typeVersion": 1,
+      "id": "8cae6864-f495-4a8c-9f5e-acfb828e344b",
+      "name": "Sticky Note3"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalizar Payload WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar Payload WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Validar Datos Entrada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Enrutar Decision Agente",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fallback Error IA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vector Store Retriever": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Supabase Vector Store": {
+      "ai_vectorStore": [
+        [
+          {
+            "node": "Vector Store Retriever",
+            "type": "ai_vectorStore",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama Embeddings": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Supabase Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Vector Store Retriever",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer Agenda y Promos": {
+      "main": [
+        [
+          {
+            "node": "Consolidar Contexto Entrada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar Datos Entrada": {
+      "main": [
+        [
+          {
+            "node": "Leer Agenda y Promos",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error 400 - Payload Invalido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consolidar Contexto Entrada": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fallback Error IA": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enrutar Decision Agente": {
+      "main": [
+        [
+          {
+            "node": "Registrar turno en sheet",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar turno en sheet": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama Chat Model2": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Structured Output Parser",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "416199bc-732f-43b5-8364-35be647d1e51",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "037f5ed130948365b283fbacbaa3a02b7f5cb87a03b61432bf56da536651b8bb"
+  },
+  "nodeGroups": [],
+  "id": "G9mwHpyKGApyXoqN",
+  "tags": [
+    {
+      "updatedAt": "2026-11-22T02:14:23.906Z",
+      "createdAt": "2026-11-22T02:14:23.906Z",
+      "id": "4WO4gaGqRyRMXv63",
+      "name": "RAG"
+    },
+    {
+      "updatedAt": "2026-11-22T02:14:23.911Z",
+      "createdAt": "2026-11-22T02:14:23.911Z",
+      "id": "643lvonQeYHxW5V5",
+      "name": "Ollama"
+    },
+    {
+      "updatedAt": "2026-11-22T02:14:23.898Z",
+      "createdAt": "2026-11-22T02:14:23.898Z",
+      "id": "HM4cU7nrQZnxPwvm",
+      "name": "WhatsApp"
+    }
+  ]
+}
